@@ -318,15 +318,18 @@ def _normalize_rrule_dtstart(
     )
     shifted = plain_dtstart.astimezone(target_tz)
     orig: dict[str, Any] = getattr(r, "_original_rule", {})
-    has_calendar_selector = orig.get("bymonthday") is not None or any(
-        getattr(r, attr, None)
-        for attr in (
-            "_byweekday",
-            "_bynweekday",
-            "_byyearday",
-            "_byweekno",
-            "_bymonth",
-            "_byeaster",
+    has_calendar_selector = (
+        orig.get("bymonthday") is not None
+        or orig.get("byweekday") is not None
+        or any(
+            getattr(r, attr, None)
+            for attr in (
+                "_bynweekday",
+                "_byyearday",
+                "_byweekno",
+                "_bymonth",
+                "_byeaster",
+            )
         )
     )
     has_explicit_clock = any(
@@ -778,7 +781,7 @@ class RRuleSchedule(PrefectBaseModel):
                 if needs_normalization:
                     norm_rr = _normalize_rrule_dtstart(rr, target_timezone=timezone)
                     norm_dt = _rrule_dt(norm_rr)
-                    if shared_wall_key is not None and norm_dt is not None:
+                    if norm_dt is not None:
                         norm_wall_key = (
                             norm_dt.year,
                             norm_dt.month,
@@ -788,7 +791,9 @@ class RRuleSchedule(PrefectBaseModel):
                             norm_dt.second,
                             norm_dt.microsecond,
                         )
-                        if norm_wall_key != shared_wall_key:
+                        if shared_wall_key is None:
+                            shared_wall_key = norm_wall_key
+                        elif norm_wall_key != shared_wall_key:
                             raise ValueError(
                                 "Cannot normalize fixed-offset EXRULE when its "
                                 "DTSTART differs from the rruleset DTSTART"

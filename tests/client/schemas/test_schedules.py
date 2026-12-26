@@ -1402,3 +1402,52 @@ class TestRRuleScheduleFromRRule:
         assert [dt.astimezone(datetime.timezone.utc) for dt in schedule.to_rrule()] == [
             dt.astimezone(datetime.timezone.utc) for dt in rset
         ]
+
+    def test_rdate_only_exrules_with_mismatched_anchors_fail_closed(self):
+        utc_plus_530 = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+        rset = dateutil.rrule.rruleset()
+        rset.rdate(datetime.datetime(2026, 1, 5, 5, 30, tzinfo=datetime.timezone.utc))
+        rset.exrule(
+            dateutil.rrule.rrule(
+                dateutil.rrule.HOURLY,
+                dtstart=datetime.datetime(2026, 1, 5, 9, 0, tzinfo=utc_plus_530),
+                count=2,
+            )
+        )
+        rset.exrule(
+            dateutil.rrule.rrule(
+                dateutil.rrule.DAILY,
+                dtstart=datetime.datetime(2026, 1, 5, 10, 0, tzinfo=utc_plus_530),
+                count=1,
+            )
+        )
+
+        with pytest.raises(ValueError, match="DTSTART differs"):
+            RRuleSchedule.from_rrule(rset)
+
+    def test_rruleset_implicit_weekly_cross_midnight_normalizes_to_utc(self):
+        plus_2 = datetime.timezone(datetime.timedelta(hours=2))
+        rset = dateutil.rrule.rruleset()
+        rset.rrule(
+            dateutil.rrule.rrule(
+                dateutil.rrule.WEEKLY,
+                dtstart=datetime.datetime(2026, 1, 5, 0, 30, tzinfo=plus_2),
+                count=2,
+            )
+        )
+        rset.rrule(
+            dateutil.rrule.rrule(
+                dateutil.rrule.WEEKLY,
+                dtstart=datetime.datetime(
+                    2026, 1, 4, 22, 30, tzinfo=datetime.timezone.utc
+                ),
+                count=2,
+            )
+        )
+
+        schedule = RRuleSchedule.from_rrule(rset)
+
+        assert schedule.timezone == "UTC"
+        assert [dt.astimezone(datetime.timezone.utc) for dt in schedule.to_rrule()] == [
+            dt.astimezone(datetime.timezone.utc) for dt in rset
+        ]
